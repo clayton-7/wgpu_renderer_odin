@@ -6,6 +6,7 @@ import tt "vendor:stb/truetype"
 import "base:runtime"
 import "core:sort"
 import "core:math"
+import lmath "core:math/linalg"
 
 // GLOBALS ===================================================
 window : ^sdl3.Window = nil
@@ -178,20 +179,11 @@ vec3_to_quat :: proc(v: vec3) -> quat {
 	qz := quaternion(w = math.cos(rz), x = 0, y = 0, z = math.sin(rz))
 
 	// YXZ order: R = Ry(yaw) * Rx(pitch) * Rz(roll)
-	return qy * qx * qz
+	return lmath.normalize(qy * qx * qz)
 }
 
 quat_to_vec3 :: proc(q_in: quat) -> vec3 {
-	q := q_in
-
-	// Normalize in case the input drifted from unit length.
-	n := math.sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z)
-	if n == 0 do return vec3_zero
-
-	q.w /= n
-	q.x /= n
-	q.y /= n
-	q.z /= n
+	q := lmath.normalize(q_in)
 
 	// quat_to_mat4 returns the transpose of the rotation matrix, so
 	// m[row, col] == R[col, row].

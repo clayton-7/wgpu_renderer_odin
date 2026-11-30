@@ -4,7 +4,7 @@ import math "core:math/linalg"
 
 import "core:fmt"
 import "vendor:sdl3"
-import box "vendor:box3d"
+import "vendor:box3d"
 
 crosshair: ^GameObject
 rotate_cube: ^GameObject
@@ -12,9 +12,11 @@ cam: ^GameObject
 box_rot_btn: ^GameObject
 font: ^GameObject
 fps_txt: ^GameObject
-cube1: ^GameObject
-cube1_body_id: box.BodyId
+white_cube: ^GameObject
 ground: ^GameObject
+player: ^GameObject
+player_collider_id: box3d.BodyId
+player_shape_id: box3d.ShapeId
 
 mouse_speed :: 0.5
 cam_speed: f32 = 12.0
@@ -35,26 +37,25 @@ game_init :: proc(camera: ^GameObject) {
 		texture_tilling = 2,
 	}
 
-	// crosshair = gui_create_quad(color = vec4{ 0, 1, 0, 1 })
-	// crosshair.scale.xy = 6
-	// gui_set_render_index(crosshair.id, 999)
-
 	mat.diffuse_filepath = "assets/models/brick.jpg"
 	mat.normal_filepath = "assets/models/brick_normal.jpg"
 
 	rotate_cube = new_object("assets/models/cube.gltf", mat)
 	rotate_cube.position.x = 3
 	rotate_cube.position.y = 0.5
+	create_box_collider(rotate_cube.id, .kinematicBody)
 
 	mat.texture_tilling = 2
 
-	cube := new_object("assets/models/cube.gltf", mat)
-	cube.position.y = 0.5
+	static_cube := new_object("assets/models/cube.gltf", mat)
+	static_cube.position.y = -1.0
+	create_box_collider(static_cube.id)
 
-	cube1 = new_object("assets/models/cube.gltf")
-	cube1.position.x = -2.5
-	cube1.position.y = 5.5
-	cube1.rotation = vec3_to_quat(vec3{ 45, 45, 45 })
+	white_cube = new_object("assets/models/cube.gltf")
+	white_cube.position.x = -2.5
+	white_cube.position.y = 5.5
+	white_cube.rotation = vec3_to_quat(vec3{ 45, 45, 45 })
+	create_box_collider(white_cube.id, .dynamicBody)
 
 	mat.diffuse_filepath = "assets/models/c.png"
 	mat.normal_filepath = "assets/models/cn.png"
@@ -62,8 +63,9 @@ game_init :: proc(camera: ^GameObject) {
 
 	ground = new_object("assets/models/cube.gltf", mat)
 	ground.scale.xz = 100
-	ground.scale.y= 0.100
+	ground.scale.y = 0.100
 	ground.position.y = -2
+	create_box_collider(ground.id)
 
 	light := new_light_obj(.Directional, { 1, 1, 1, 1 })
 	set_rotation_euler(light.id, { 45, 0, 0 })
@@ -122,8 +124,10 @@ game_init :: proc(camera: ^GameObject) {
 
 	set_parent(fps_bg.id, fps_txt.id)
 
-	create_box_collider(ground.id, false)
-	cube1_body_id = create_box_collider(cube1.id)
+	player = new_object("assets/models/cube.gltf")
+	player.position = { 2.5, -1.0, -2.5 }
+	player_collider_id, player_shape_id = create_box_collider(player.id, .dynamicBody)
+	box3d.Body_SetMotionLocks(player_collider_id, { angularX = true, angularY = true, angularZ = true })
 }
 
 game_destroy :: proc() {}
@@ -137,13 +141,11 @@ rotate_camera :: proc(dt: f32) {
 	set_rotation_euler(cam.id, cam_euler)
 }
 
-last_dir: vec3
-cam_dir : vec3
-
 move_free_look_camera :: proc(dt: f32) {
 	if !is_cursor_enabled() do rotate_camera(dt)
 
-	cam_dir = vec3{}
+	@static last_dir: vec3
+	cam_dir := vec3{}
 	forward_dir := get_object_forward_dir(cam.id)
 	right_dir := get_object_right_dir(cam.id)
 
@@ -178,17 +180,37 @@ move_free_look_camera :: proc(dt: f32) {
 	}
 }
 
-time: f64
+move_player :: proc(dt: f32) {
+	dir: vec3
+	if is_key_holding(sdl3.Scancode.A) do dir -= vec3_right
+	if is_key_holding(sdl3.Scancode.D) do dir += vec3_right
+
+	current_vel := box3d.Body_GetLinearVelocity(player_collider_id)
+	final_vel := current_vel
+	final_vel.xz = dir.xz * 3.0
+
+	if is_key_pressed(sdl3.Scancode.SPACE) && physics_is_player_on_ground(player_collider_id) {
+		final_vel.y = 5.0
+	}
+
+	if math.dot(final_vel, final_vel) > math.F32_EPSILON || is_key_pressed(sdl3.Scancode.SPACE) {
+		box3d.Body_SetLinearVelocity(player_collider_id, final_vel)
+	}
+}
+
 game_update :: proc(dt: f64) {
 	delta := f32(dt)
 	rotate_delta := vec3_to_quat({ 45 * delta * cube_speed, 45 * delta * cube_speed, 0 })
 	rotate_cube.rotation = rotate_delta * rotate_cube.rotation
+	rotate_cube.position.x -= 5 * delta
 
 	if is_key_pressed(sdl3.K_TAB) do window_toggle_cursor()
 	if is_key_pressed(sdl3.K_ESCAPE) do app_quit()
 
+	move_player(delta)
 	// move_free_look_camera(delta)
 
+	@static time: f64
 	time += dt
 
 	if time > 0.1 {
