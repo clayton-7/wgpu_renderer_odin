@@ -105,8 +105,9 @@ app_update :: proc() {
 		last_frame = current_frame
 
 		render_update_lights(&global_ubo, { 0.4, 0.4, 0.4 })
+
 		game_update(delta_time)
-		physics_update()
+		physics_update(delta_time)
 
 		aspect: f32 = window_get_fixed_aspect()
 		view_yxz := get_view_yxz(camera.position, get_rotation_euler(camera.id))

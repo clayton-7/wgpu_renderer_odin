@@ -1,10 +1,14 @@
 package main
 
-import math "core:math/linalg"
+import lmath "core:math/linalg"
 
 import "core:fmt"
 import "vendor:sdl3"
 import "vendor:box3d"
+
+PLAYER_MAX_SPEED :: 6
+JUMP_SPEED :: 3
+MOUSE_SPEED :: 0.5
 
 crosshair: ^GameObject
 rotate_cube: ^GameObject
@@ -18,9 +22,7 @@ player: ^GameObject
 player_collider_id: box3d.BodyId
 player_shape_id: box3d.ShapeId
 
-mouse_speed :: 0.5
 cam_speed: f32 = 12.0
-acc: f32 = 0
 cube_speed: f32 = 1
 cam_euler: vec3
 
@@ -125,25 +127,64 @@ game_init :: proc(camera: ^GameObject) {
 	set_parent(fps_bg.id, fps_txt.id)
 
 	player = new_object("assets/models/cube.gltf")
-	player.position = { 2.5, -1.0, -2.5 }
+	player.position = { 2.5, -1.0, -3.5 }
 	player_collider_id, player_shape_id = create_box_collider(player.id, .dynamicBody)
 	box3d.Body_SetMotionLocks(player_collider_id, { angularX = true, angularY = true, angularZ = true })
 }
 
 game_destroy :: proc() {}
 
+game_update :: proc(dt: f64) {
+	delta := f32(dt)
+	rotate_delta := vec3_to_quat({ 45 * delta * cube_speed, 45 * delta * cube_speed, 0 })
+	rotate_cube.rotation = rotate_delta * rotate_cube.rotation
+	rotate_cube.position.x -= 5 * delta
+
+	camera_follow_player(delta)
+
+	if is_key_pressed(sdl3.K_TAB) do window_toggle_cursor()
+	if is_key_pressed(sdl3.K_ESCAPE) do app_quit()
+	// move_free_look_camera(delta)
+
+	@static time: f64
+	time += dt
+
+	if time > 0.1 {
+		str := fmt.tprintf("FPS:%.2f (%.6f ms)", 1 / dt, dt * 1000)
+		set_text(fps_txt.id, str)
+		time = 0
+	}
+}
+
+game_physics_update :: proc() {
+	move_player()
+}
+
+game_input :: proc(event: sdl3.KeyboardEvent) {
+}
+
+game_scroll :: proc(value: vec2) {
+	cam_speed += value.y * 0.1 * cam_speed
+	cam_speed = max(0.005, cam_speed)
+}
+
+game_resize :: proc(size: vec2) {
+	// DEBUG(size)
+}
+
 rotate_camera :: proc(dt: f32) {
 	motion := window_get_relative_mouse_motion()
-	rotate := motion * mouse_speed * 0.1
+	rotate := motion * MOUSE_SPEED * 0.1
 
 	cam_euler.xy += rotate.yx
-	cam_euler.x = math.clamp(cam_euler.x, -90, 90)
+	cam_euler.x = lmath.clamp(cam_euler.x, -90, 90)
 	set_rotation_euler(cam.id, cam_euler)
 }
 
 move_free_look_camera :: proc(dt: f32) {
 	if !is_cursor_enabled() do rotate_camera(dt)
 
+	@static acc: f32
 	@static last_dir: vec3
 	cam_dir := vec3{}
 	forward_dir := get_object_forward_dir(cam.id)
@@ -157,7 +198,7 @@ move_free_look_camera :: proc(dt: f32) {
 	if is_key_holding(sdl3.Scancode.E) || is_key_holding(sdl3.K_SPACE) do cam_dir += vec3_up
 	if is_key_holding(sdl3.Scancode.Q) || is_key_holding(sdl3.K_LCTRL) do cam_dir -= vec3_up
 
-	if math.dot(cam_dir, cam_dir) > math.F32_EPSILON {
+	if lmath.dot(cam_dir, cam_dir) > lmath.F32_EPSILON {
 		last_dir = cam_dir
 		acc += 5 * dt
 	} else {
@@ -166,8 +207,8 @@ move_free_look_camera :: proc(dt: f32) {
 		cam_dir = last_dir
 	}
 
-	if math.dot(cam_dir, cam_dir) > math.F32_EPSILON {
-		cam_dir = math.normalize(cam_dir)
+	if lmath.dot(cam_dir, cam_dir) > lmath.F32_EPSILON {
+		cam_dir = lmath.normalize(cam_dir)
 
 		if is_key_holding(sdl3.K_LCTRL) {
 			cam_dir *= 3.0 * cam_speed * dt
@@ -180,55 +221,24 @@ move_free_look_camera :: proc(dt: f32) {
 	}
 }
 
-move_player :: proc(dt: f32) {
+move_player :: proc() {
 	dir: vec3
+	if !physics_is_player_on_ground(player_collider_id) do return
+
 	if is_key_holding(sdl3.Scancode.A) do dir -= vec3_right
 	if is_key_holding(sdl3.Scancode.D) do dir += vec3_right
+	if is_key_holding(sdl3.Scancode.SPACE) do dir += vec3_up * JUMP_SPEED
 
-	current_vel := box3d.Body_GetLinearVelocity(player_collider_id)
-	final_vel := current_vel
-	final_vel.xz = dir.xz * 3.0
+	if lmath.dot(dir, dir) <= lmath.F32_EPSILON do return
+	vel := box3d.Body_GetLinearVelocity(player_collider_id) + dir.xyz
 
-	if is_key_pressed(sdl3.Scancode.SPACE) && physics_is_player_on_ground(player_collider_id) {
-		final_vel.y = 5.0
+	if speed := lmath.length(vel.xz); speed > PLAYER_MAX_SPEED {
+		vel.xz *= PLAYER_MAX_SPEED / speed
 	}
 
-	if math.dot(final_vel, final_vel) > math.F32_EPSILON || is_key_pressed(sdl3.Scancode.SPACE) {
-		box3d.Body_SetLinearVelocity(player_collider_id, final_vel)
-	}
+	box3d.Body_SetLinearVelocity(player_collider_id, vel)
 }
 
-game_update :: proc(dt: f64) {
-	delta := f32(dt)
-	rotate_delta := vec3_to_quat({ 45 * delta * cube_speed, 45 * delta * cube_speed, 0 })
-	rotate_cube.rotation = rotate_delta * rotate_cube.rotation
-	rotate_cube.position.x -= 5 * delta
-
-	if is_key_pressed(sdl3.K_TAB) do window_toggle_cursor()
-	if is_key_pressed(sdl3.K_ESCAPE) do app_quit()
-
-	move_player(delta)
-	// move_free_look_camera(delta)
-
-	@static time: f64
-	time += dt
-
-	if time > 0.1 {
-		str := fmt.tprintf("FPS:%.2f (%.6f ms)", 1 / dt, dt * 1000)
-		set_text(fps_txt.id, str)
-		time = 0
-	}
-}
-
-game_input :: proc(event: sdl3.KeyboardEvent) {
-	// DEBUG(event)
-}
-
-game_scroll :: proc(value: vec2) {
-	cam_speed += value.y * 0.1 * cam_speed
-	cam_speed = max(0.005, cam_speed)
-}
-
-game_resize :: proc(size: vec2) {
-	// DEBUG(size)
+camera_follow_player :: proc(dt: f32) {
+	cam.position.x = lmath.lerp(cam.position.x, player.position.x, dt * 7)
 }
