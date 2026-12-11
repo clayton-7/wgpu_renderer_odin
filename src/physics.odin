@@ -139,16 +139,14 @@ physics_is_player_on_ground :: proc(body_id: box3d.BodyId) -> bool {
 		allocator = context.temp_allocator
 	)
 	count := box3d.Body_GetContactData(body_id, raw_data(contacts), i32(len(contacts)))
-	grounded := false
+	shape_id := cast(^box3d.ShapeId) box3d.Body_GetUserData(body_id)
 
 	for i in 0 ..< count {
 		data := contacts[i]
 		for j in 0 ..< data.manifoldCount {
 			manifold := data.manifolds[j]
 
-			up_dot := manifold.normal.y
-			shape_id := cast(^box3d.ShapeId) box3d.Body_GetUserData(body_id)
-
+			up_dot: f32
 			if data.shapeIdA == shape_id^ {
 				up_dot = -manifold.normal.y // player is A, flip A to B normal
 			} else if data.shapeIdB == shape_id^ {
@@ -157,9 +155,9 @@ physics_is_player_on_ground :: proc(body_id: box3d.BodyId) -> bool {
 				continue // this contact doesn't involve the player
 			}
 
-			grounded = up_dot > 0.7
+			if up_dot > 0.7 do return true
 		}
 	}
 
-	return grounded
+	return false
 }

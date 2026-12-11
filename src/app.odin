@@ -5,7 +5,7 @@ import "vendor:wgpu"
 import "core:time"
 
 WIN_TITLE :: "Force"
-FOV :: 90
+FOV :: 60
 
 TARGET_FPS :: 60.0
 TARGET_FPS_MINIMIZED :: 5.0

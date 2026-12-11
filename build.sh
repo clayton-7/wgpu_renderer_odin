@@ -7,12 +7,8 @@ DEBUG_FLAG="-debug -vet-unused-imports -vet-shadowing -vet-using-stmt -vet-using
 [ -f "error.log" ] && rm "error.log"
 
 # DEBUG MODE
-if [ -n "$1" ]; then
-    export WGPU_ENABLE_VALIDATION=1
-    export RUST_BACKTRACE=full
-else
-    DEBUG_FLAG=""
-fi
+export WGPU_ENABLE_VALIDATION=1
+export RUST_BACKTRACE=full
 
 odin build $SOURCE_PATH $DEBUG_FLAG -out:$BIN_NAME 2> error.log
 
@@ -23,9 +19,6 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 
-# RUN
-if [ -n "$1" ] && [ "$1" = "run" ]; then
-    ./$BIN_NAME
-fi
+./$BIN_NAME
 
 exit 0

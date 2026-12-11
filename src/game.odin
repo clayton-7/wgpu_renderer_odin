@@ -7,7 +7,7 @@ import "vendor:sdl3"
 import "vendor:box3d"
 
 PLAYER_MAX_SPEED :: 6
-JUMP_SPEED :: 3
+JUMP_SPEED :: 5
 MOUSE_SPEED :: 0.5
 
 crosshair: ^GameObject
@@ -16,7 +16,6 @@ cam: ^GameObject
 box_rot_btn: ^GameObject
 font: ^GameObject
 fps_txt: ^GameObject
-white_cube: ^GameObject
 ground: ^GameObject
 player: ^GameObject
 player_collider_id: box3d.BodyId
@@ -28,7 +27,7 @@ cam_euler: vec3
 
 game_init :: proc(camera: ^GameObject) {
 	cam = camera
-	cam.position.z = -9
+	cam.position.z = -12
 	cam_euler = get_rotation_euler(cam.id)
 	window_enable_cursor(false)
 
@@ -44,20 +43,8 @@ game_init :: proc(camera: ^GameObject) {
 
 	rotate_cube = new_object("assets/models/cube.gltf", mat)
 	rotate_cube.position.x = 3
-	rotate_cube.position.y = 0.5
+	rotate_cube.position.y = 5
 	create_box_collider(rotate_cube.id, .kinematicBody)
-
-	mat.texture_tilling = 2
-
-	static_cube := new_object("assets/models/cube.gltf", mat)
-	static_cube.position.y = -1.0
-	create_box_collider(static_cube.id)
-
-	white_cube = new_object("assets/models/cube.gltf")
-	white_cube.position.x = -2.5
-	white_cube.position.y = 5.5
-	white_cube.rotation = vec3_to_quat(vec3{ 45, 45, 45 })
-	create_box_collider(white_cube.id, .dynamicBody)
 
 	mat.diffuse_filepath = "assets/models/c.png"
 	mat.normal_filepath = "assets/models/cn.png"
@@ -130,6 +117,25 @@ game_init :: proc(camera: ^GameObject) {
 	player.position = { 2.5, -1.0, -3.5 }
 	player_collider_id, player_shape_id = create_box_collider(player.id, .dynamicBody)
 	box3d.Body_SetMotionLocks(player_collider_id, { angularX = true, angularY = true, angularZ = true })
+
+	mat.diffuse_filepath = "assets/models/brick.jpg"
+	mat.normal_filepath = "assets/models/brick_normal.jpg"
+	mat.texture_tilling = 18
+
+	wall_1 := new_object("assets/models/cube.gltf", mat)
+	wall_1.position = { -3, 4.1, -2.5 }
+	wall_1.rotation = vec3_to_quat({ 90, 0, 0 })
+	wall_1.scale.yz = 6
+	wall_1.scale.x = 0.2
+	create_box_collider(wall_1.id, .staticBody)
+
+	mat.texture_tilling = 160
+	wall_2 := new_object("assets/models/cube.gltf", mat)
+	wall_2.position = { 30, -57, -3 }
+	wall_2.rotation = vec3_to_quat({ 90, 90, 0 })
+	wall_2.scale.yz = 60
+	wall_2.scale.x = 0.1
+	create_box_collider(wall_2.id, .staticBody)
 }
 
 game_destroy :: proc() {}
@@ -138,7 +144,7 @@ game_update :: proc(dt: f64) {
 	delta := f32(dt)
 	rotate_delta := vec3_to_quat({ 45 * delta * cube_speed, 45 * delta * cube_speed, 0 })
 	rotate_cube.rotation = rotate_delta * rotate_cube.rotation
-	rotate_cube.position.x -= 5 * delta
+	rotate_cube.position.x += 2 * delta
 
 	camera_follow_player(delta)
 
@@ -227,7 +233,7 @@ move_player :: proc() {
 
 	if is_key_holding(sdl3.Scancode.A) do dir -= vec3_right
 	if is_key_holding(sdl3.Scancode.D) do dir += vec3_right
-	if is_key_holding(sdl3.Scancode.SPACE) do dir += vec3_up * JUMP_SPEED
+	if is_key_pressed(sdl3.Scancode.SPACE) do dir += vec3_up * JUMP_SPEED
 
 	if lmath.dot(dir, dir) <= lmath.F32_EPSILON do return
 	vel := box3d.Body_GetLinearVelocity(player_collider_id) + dir.xyz
@@ -240,5 +246,7 @@ move_player :: proc() {
 }
 
 camera_follow_player :: proc(dt: f32) {
-	cam.position.x = lmath.lerp(cam.position.x, player.position.x, dt * 7)
+	target := player.position.xy
+	target.y += 1.2 // cam yoffset
+	cam.position.xy = lmath.lerp(cam.position.xy, target, 1 - lmath.exp(-10 * dt))
 }

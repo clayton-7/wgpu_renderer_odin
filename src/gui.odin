@@ -340,11 +340,11 @@ gui_create_quad :: proc(texture_filepath: string = "", event_callback: proc(even
 	if event_callback != nil do gui.event_callback = event_callback
 
 	vertex_data := [?]f32{
-		// pos		 uv
-	   -1,  1, 0,	0, 1, 0,
-		1,  1, 0,	1, 1, 0,
-	   -1, -1, 0,	0, 0, 0,
-		1, -1, 0,	1, 0, 0,
+		// pos	       uv
+	       -1,  1, 0,     0, 1, 0,
+		1,  1, 0,     1, 1, 0,
+	       -1, -1, 0,     0, 0, 0,
+		1, -1, 0,     1, 0, 0,
 	}
 
 	index_data  := [?]u32{ 1, 2, 0, 1, 3, 2 }
